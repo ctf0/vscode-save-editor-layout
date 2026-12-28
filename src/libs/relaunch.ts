@@ -14,7 +14,9 @@ export type RelaunchOp
 
 // the helper ships as a plain file next to the bundled out/ dir, and runs as
 // a plain Node process after VS Code exits (see resources/relaunch-helper.js)
-const HELPER_PATH = path.join(__dirname, '..', 'resources', 'relaunch-helper.js')
+function getHelperPath(): string {
+    return path.join(__dirname, '..', 'resources', 'relaunch-helper.js')
+}
 
 // The child must not inherit VS Code's IPC/pid env vars or it gets killed
 // together with the app (https://github.com/microsoft/vscode/issues/111332).
@@ -119,12 +121,14 @@ export async function relaunchApp(op?: RelaunchOp, marker?: PendingApplyMarker):
         args.push(...folders)
     }
 
-    if (!fs.existsSync(HELPER_PATH)) {
-        throw new Error(`relaunch helper not found at ${HELPER_PATH}`)
+    const helperPath = getHelperPath()
+
+    if (!fs.existsSync(helperPath)) {
+        throw new Error(`relaunch helper not found at ${helperPath}`)
     }
 
     const helper = spawn(resolveMainBinary(), [
-        HELPER_PATH,
+        helperPath,
         process.env.VSCODE_PID ?? '',
         JSON.stringify(op ?? null),
         JSON.stringify(marker ?? null),

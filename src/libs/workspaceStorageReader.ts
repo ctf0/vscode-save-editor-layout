@@ -59,14 +59,18 @@ function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+export type SnapshotTarget = string | {filePath?: string, file?: string} | undefined
+
 export class WorkspaceStorageReader {
     private context              : vscode.ExtensionContext
     private workspaceStoragePath : string | undefined
+    private relaunch             : typeof relaunchApp
     dbFilePath                   : string | undefined
 
-    constructor(context: vscode.ExtensionContext) {
+    constructor(context: vscode.ExtensionContext, relaunch: typeof relaunchApp = relaunchApp) {
         this.context = context
         this.workspaceStoragePath = this.getWorkspaceStoragePath()
+        this.relaunch = relaunch
     }
 
     /**
@@ -145,8 +149,86 @@ export class WorkspaceStorageReader {
         return null
     }
 
-    async restoreStateSnapshot(snapshotFileName: string) {
+    private resolveSnapshotFileName(target: Exclude<SnapshotTarget, undefined>): string {
+        if (typeof target === 'string') {
+            return target
+        }
+
+        if (target && typeof target === 'object') {
+            const candidate = target.filePath ?? target.file
+
+            if (typeof candidate === 'string') {
+                return candidate
+            }
+        }
+
+        return ''
+    }
+
+    private getValidSnapshots(): util.SnapshotListEntry[] {
+        const rawList = util.getList()
+
+        if (!Array.isArray(rawList)) {
+            return []
+        }
+
+        const snapshots: util.SnapshotListEntry[] = []
+
+        for (const entry of rawList as unknown[]) {
+            if (!entry || typeof entry !== 'object') {
+                continue
+            }
+
+            const {file, name} = entry as {file?: unknown, name?: unknown}
+
+            if (typeof file !== 'string' || file.trim().length === 0) {
+                continue
+            }
+
+            const label = typeof name === 'string' && name.trim().length > 0 ? name : file
+            snapshots.push({file, name: label})
+        }
+
+        return snapshots
+    }
+
+    private async pickSnapshotFileName(): Promise<string | undefined> {
+        const snapshots = this.getValidSnapshots()
+
+        if (!snapshots.length) {
+            await util.showMsg('No layout snapshots found, save one first')
+
+            return undefined
+        }
+
+        const picked = await vscode.window.showQuickPick(
+            snapshots.map((item) => ({
+                label       : item.name,
+                description : item.file,
+                file        : item.file,
+            })),
+            {
+                placeHolder : 'Select a layout snapshot to restore',
+            },
+        )
+
+        return picked?.file
+    }
+
+    async restoreStateSnapshot(snapshotTarget?: SnapshotTarget) {
         await util.withError('restoring layout snapshot', async() => {
+            let snapshotFileName: string | undefined
+
+            if (snapshotTarget === undefined) {
+                snapshotFileName = await this.pickSnapshotFileName()
+
+                if (snapshotFileName === undefined) {
+                    return
+                }
+            } else {
+                snapshotFileName = this.resolveSnapshotFileName(snapshotTarget)
+            }
+
             assertBareFileName(snapshotFileName)
 
             if (await askYesNo('Layout snapshot restored, VS Code needs to be shutdown then reopened to apply changes. shutdown now?')) {
@@ -159,9 +241,9 @@ export class WorkspaceStorageReader {
 
                 // the copy itself runs in the helper AFTER the shutdown, so VS
                 // Code's state-save cannot overwrite the restored layout
-                const name = util.getList().find((item) => item.file === snapshotFileName)?.name ?? snapshotFileName
+                const name = this.getValidSnapshots().find((item) => item.file === snapshotFileName)?.name ?? snapshotFileName
 
-                await relaunchApp({type: 'copy', source: fullPath, dest: dbPath}, {type: 'snapshot', name})
+                await this.relaunch({type: 'copy', source: fullPath, dest: dbPath}, {type: 'snapshot', name})
             }
         })
     }

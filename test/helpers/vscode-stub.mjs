@@ -1,6 +1,6 @@
-// Minimal in-memory stub of the vscode API surface used by src/libs/util.ts.
-// Wired in via registerHooks (see loader.mjs) so tests run without the
-// real `vscode` module, which only exists inside the extension host.
+// Minimal in-memory stub of the vscode API surface used by src/ modules.
+// Wired in via loader.mjs so tests run without the real `vscode` module,
+// which only exists inside the extension host.
 
 const fixture = {
     list : [
@@ -10,6 +10,13 @@ const fixture = {
 }
 
 const settings = {...fixture}
+const registeredCommands = new Map()
+const errorMessages = []
+const infoMessages = []
+const warningMessages = []
+const quickPickCalls = []
+let warningResponse = 'Yes'
+let quickPickHandler = () => undefined
 
 function getConfiguration() {
     return {
@@ -37,13 +44,36 @@ export const commands = {
     async executeCommand() {
         return undefined
     },
+    registerCommand(command, callback) {
+        registeredCommands.set(command, callback)
+
+        return {
+            dispose() {
+                registeredCommands.delete(command)
+            },
+        }
+    },
 }
 export const window = {
     async showErrorMessage(message) {
+        errorMessages.push(message)
+
         return message
     },
     async showInformationMessage(message) {
+        infoMessages.push(message)
+
         return message
+    },
+    async showWarningMessage(message) {
+        warningMessages.push(message)
+
+        return warningResponse
+    },
+    async showQuickPick(items, options) {
+        quickPickCalls.push({items, options})
+
+        return quickPickHandler(items, options)
     },
 }
 
@@ -51,11 +81,39 @@ export const __test = {
     get settings() {
         return settings
     },
+    get registeredCommands() {
+        return registeredCommands
+    },
+    get errorMessages() {
+        return errorMessages
+    },
+    get infoMessages() {
+        return infoMessages
+    },
+    get warningMessages() {
+        return warningMessages
+    },
+    get quickPickCalls() {
+        return quickPickCalls
+    },
+    setWarningResponse(value) {
+        warningResponse = value
+    },
+    setQuickPickHandler(fn) {
+        quickPickHandler = fn
+    },
     reset() {
         for (const key of Object.keys(settings)) {
             delete settings[key]
         }
 
         Object.assign(settings, fixture)
+        registeredCommands.clear()
+        errorMessages.length = 0
+        infoMessages.length = 0
+        warningMessages.length = 0
+        quickPickCalls.length = 0
+        warningResponse = 'Yes'
+        quickPickHandler = () => undefined
     },
 }
