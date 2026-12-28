@@ -5,8 +5,8 @@ import * as path from 'path'
 import {DatabaseSync} from 'node:sqlite'
 import * as vscode from 'vscode'
 import * as utils from './util'
-import {WorkspaceStorageReader} from './workspaceStorageReader'
-import {SnapshotTreeProvider} from '../providers/snapshotTreeProvider'
+import {WorkspaceStorageReader, type SnapshotTarget} from './workspaceStorageReader'
+import type {SnapshotTreeProvider} from '../providers/snapshotTreeProvider'
 
 export function registerCommands(
     context: vscode.ExtensionContext,
@@ -15,7 +15,7 @@ export function registerCommands(
 ): vscode.Disposable[] {
     return [
         vscode.commands.registerCommand(`${utils.CMND_NAME}.saveSnapshot`, async() => await reader.saveStateSnapshot()),
-        vscode.commands.registerCommand(`${utils.CMND_NAME}.restoreSnapshot`, async(snapshotPath: string) => await reader.restoreStateSnapshot(snapshotPath)),
+        vscode.commands.registerCommand(`${utils.CMND_NAME}.restoreSnapshot`, async(snapshotTarget?: SnapshotTarget) => await reader.restoreStateSnapshot(snapshotTarget)),
         vscode.commands.registerCommand(`${utils.CMND_NAME}.deleteSnapshot`, async(e: {label: string, filePath: string}) => await reader.deleteStateSnapshot(e)),
         vscode.commands.registerCommand(`${utils.CMND_NAME}.saveTemplate`, async() => await reader.saveLayoutTemplate()),
         vscode.commands.registerCommand(`${utils.CMND_NAME}.updateTemplate`, async() => await reader.saveLayoutTemplate()),
